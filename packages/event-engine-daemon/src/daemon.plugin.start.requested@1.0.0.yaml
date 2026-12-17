@@ -4,7 +4,6 @@ description: |
 $factory: true
 
 $partitionKey: "({ plugin }) => 'daemon#plugin#' + plugin"
-$deduplicationId: "({ plugin }) => 'daemon#plugin#start#requested#' + plugin"
 
 type: object
 properties:

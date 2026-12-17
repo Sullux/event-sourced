@@ -1,68 +1,119 @@
 const fs = require('node:fs')
 const net = require('node:net')
+const path = require('node:path')
+const yaml = require('js-yaml')
 const { EventsEngine } = require('@sullux/event-engine')
 const { SqliteDb } = require('@sullux/event-engine/db/sqlite')
 const compiledDaemonOntology = require('../dist/index')
 
+const loadConfigFile = (configPath) => {
+  const absPath = path.resolve(configPath)
+  const raw = fs.readFileSync(absPath, 'utf8')
+  if (absPath.endsWith('.yaml') || absPath.endsWith('.yml')) {
+    return yaml.load(raw) || {}
+  }
+  return JSON.parse(raw)
+}
+
+const isThenable = (val) => val !== null && typeof val === 'object' && typeof val.then === 'function'
+
+const resolvedPluginModule = (pluginSpec) => {
+  if (typeof pluginSpec === 'function') {
+    return { pluginName: pluginSpec.name || 'anonymous-plugin', pluginConfig: {}, pluginModule: pluginSpec }
+  }
+  if (typeof pluginSpec === 'string') {
+    return { pluginName: pluginSpec, pluginConfig: {}, pluginModule: require(pluginSpec) }
+  }
+  if (pluginSpec && typeof pluginSpec === 'object') {
+    const pluginConfig = pluginSpec.config || {}
+    if (pluginSpec.module) {
+      return { pluginName: pluginSpec.name, pluginConfig, pluginModule: pluginSpec.module }
+    }
+    if (pluginSpec.definitions || pluginSpec.sideEffects || pluginSpec.projections) {
+      return { pluginName: pluginSpec.name, pluginConfig, pluginModule: pluginSpec }
+    }
+    const pluginName = pluginSpec.name
+    try {
+      return { pluginName, pluginConfig, pluginModule: require(pluginName) }
+    } catch (err) {
+      throw new Error(`Failed to load plugin "${pluginName}": ${err.message}`)
+    }
+  }
+  throw new Error('Invalid plugin specification')
+}
+
 const createDaemon = (config = {}) => {
-  const dbPath = config.storage?.db || ':memory:'
+  const dbPath = config.storage?.db || config.databasePath || ':memory:'
   const socketPath = config.ipc?.socket || null
   const pluginTimeoutMs = config.pluginTimeoutMs || 5000
+  const nodeId = config.nodeId || 'default'
 
-  const db = SqliteDb({ path: dbPath })
+  if (dbPath !== ':memory:') {
+    fs.mkdirSync(path.dirname(dbPath), { recursive: true })
+  }
+
+  const db = SqliteDb({ dbPath })
+  const rawDb = typeof db._getDb === 'function' ? db._getDb() : undefined
   const loadedPlugins = new Map()
+  const pendingPlugins = []
 
-  const engine = EventsEngine({
-    db,
-  })
+  const engine = EventsEngine({ db })
 
-  // Register internal daemon ontology definitions
   if (Array.isArray(compiledDaemonOntology.definitions)) {
     compiledDaemonOntology.definitions.forEach((def) => engine.registerDefinition(def))
   }
 
-  // Load plugins declared in config
+  const registerLoadedPlugin = ({ plugin, pluginName, pluginConfig }) => {
+    const name = plugin.name || pluginName
+    if (Array.isArray(plugin.definitions)) {
+      plugin.definitions.forEach((def) => engine.registerDefinition(def))
+    }
+    if (Array.isArray(plugin.sideEffects)) {
+      plugin.sideEffects.forEach((eff) => {
+        engine.subscribe({
+          predicate: eff.predicate,
+          handler: (evt, ctx) =>
+            eff.handler(evt, {
+              ...ctx,
+              engine,
+              db,
+              rawDb,
+              context: { ...(ctx?.context || {}), config: pluginConfig },
+            }),
+          immediate: eff.immediate ?? true,
+        })
+      })
+    }
+    loadedPlugins.set(name, { name, plugin, config: pluginConfig })
+  }
+
   if (Array.isArray(config.plugins)) {
     for (const pluginSpec of config.plugins) {
-      const pluginName = typeof pluginSpec === 'string' ? pluginSpec : pluginSpec.name
-      const pluginConfig = typeof pluginSpec === 'object' ? pluginSpec.config : {}
-
-      let pluginModule = pluginSpec.module
-      if (!pluginModule) {
-        try {
-          pluginModule = require(pluginName)
-        } catch (err) {
-          throw new Error(`Failed to load plugin "${pluginName}": ${err.message}`)
-        }
+      const { pluginName, pluginConfig, pluginModule } = resolvedPluginModule(pluginSpec)
+      const produced = typeof pluginModule === 'function' ? pluginModule(pluginConfig) : pluginModule
+      if (isThenable(produced)) {
+        pendingPlugins.push(
+          produced.then((plugin) => registerLoadedPlugin({ plugin, pluginName, pluginConfig }))
+        )
+      } else {
+        registerLoadedPlugin({ plugin: produced, pluginName, pluginConfig })
       }
-
-      const plugin = typeof pluginModule === 'function' ? pluginModule(pluginConfig) : pluginModule
-      const name = plugin.name || pluginName
-
-      if (Array.isArray(plugin.definitions)) {
-        plugin.definitions.forEach((def) => engine.registerDefinition(def))
-      }
-
-      if (Array.isArray(plugin.sideEffects)) {
-        plugin.sideEffects.forEach((eff) => {
-          engine.subscribe({
-            predicate: eff.predicate,
-            handler: (evt, ctx) => eff.handler(evt, { ...ctx, engine, context: { config: pluginConfig } }),
-            immediate: eff.immediate ?? true,
-          })
-        })
-      }
-
-      loadedPlugins.set(name, { name, plugin, config: pluginConfig })
     }
   }
 
   let ipcServer = null
 
   const waitForPluginEvents = (expectedType, expectedPlugins, timeoutMs) => {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       const remaining = new Set(expectedPlugins)
       if (remaining.size === 0) return resolve()
+
+      const unsubscribe = () => {
+        if (typeof engine.unsubscribe === 'function') {
+          engine.unsubscribe(subId)
+          engine.unsubscribe(failSubId)
+        }
+      }
 
       const timer = setTimeout(() => {
         unsubscribe()
@@ -84,15 +135,32 @@ const createDaemon = (config = {}) => {
         immediate: true,
       })
 
-      const unsubscribe = () => {
-        if (typeof engine.unsubscribe === 'function') engine.unsubscribe(subId)
-      }
+      const failSubId = engine.subscribe({
+        predicate: { '.type': 'daemon.plugin.failed' },
+        handler: (evt) => {
+          if (evt.payload?.plugin && remaining.has(evt.payload.plugin)) {
+            clearTimeout(timer)
+            unsubscribe()
+            reject(new Error(`Plugin "${evt.payload.plugin}" failed: ${evt.payload.reason}`))
+          }
+        },
+        immediate: true,
+      })
     })
   }
 
+  const activePluginNames = () =>
+    Array.from(loadedPlugins.entries())
+      .filter(([, { plugin }]) => Array.isArray(plugin.sideEffects) && plugin.sideEffects.length > 0)
+      .map(([name]) => name)
+
   const start = async () => {
-    // Setup UDS IPC Server if socketPath specified
+    if (pendingPlugins.length > 0) {
+      await Promise.all(pendingPlugins.splice(0, pendingPlugins.length))
+    }
+
     if (socketPath) {
+      fs.mkdirSync(path.dirname(socketPath), { recursive: true })
       try { if (fs.existsSync(socketPath)) fs.unlinkSync(socketPath) } catch (_) {}
       ipcServer = net.createServer((socket) => {
         socket.on('data', async (data) => {
@@ -110,10 +178,17 @@ const createDaemon = (config = {}) => {
           }
         })
       })
-      ipcServer.listen(socketPath)
+      await new Promise((resolve, reject) => {
+        ipcServer.once('error', reject)
+        ipcServer.listen(socketPath, () => {
+          ipcServer.removeListener('error', reject)
+          resolve()
+        })
+      })
     }
 
     const pluginNames = Array.from(loadedPlugins.keys())
+    const lifecyclePlugins = activePluginNames()
 
     await engine.ingress({
       type: 'daemon.start.requested',
@@ -121,9 +196,8 @@ const createDaemon = (config = {}) => {
       payload: { plugins: pluginNames },
     })
 
-    const startWaitPromise = waitForPluginEvents('daemon.plugin.started', pluginNames, pluginTimeoutMs)
+    const startWaitPromise = waitForPluginEvents('daemon.plugin.started', lifecyclePlugins, pluginTimeoutMs)
 
-    // Request start for each loaded plugin
     for (const [name, { config: pluginConfig }] of loadedPlugins.entries()) {
       await engine.ingress({
         type: 'daemon.plugin.start.requested',
@@ -140,11 +214,11 @@ const createDaemon = (config = {}) => {
       payload: { plugins: pluginNames, startedAt: Date.now() },
     })
 
-    return { engine, plugins: loadedPlugins }
+    return { engine, db, plugins: loadedPlugins }
   }
 
   const stop = async () => {
-    const pluginNames = Array.from(loadedPlugins.keys())
+    const lifecyclePlugins = activePluginNames()
 
     await engine.ingress({
       type: 'daemon.stop.requested',
@@ -152,7 +226,7 @@ const createDaemon = (config = {}) => {
       payload: {},
     })
 
-    const stopWaitPromise = waitForPluginEvents('daemon.plugin.stopped', pluginNames, pluginTimeoutMs)
+    const stopWaitPromise = waitForPluginEvents('daemon.plugin.stopped', lifecyclePlugins, pluginTimeoutMs)
 
     for (const name of loadedPlugins.keys()) {
       await engine.ingress({
@@ -171,13 +245,18 @@ const createDaemon = (config = {}) => {
     })
 
     if (ipcServer) {
-      ipcServer.close()
+      await new Promise((resolve) => ipcServer.close(resolve))
+      ipcServer = null
       try { if (fs.existsSync(socketPath)) fs.unlinkSync(socketPath) } catch (_) {}
     }
+
+    await engine.close()
   }
 
   return {
+    nodeId,
     engine,
+    db,
     start,
     stop,
   }
@@ -185,4 +264,5 @@ const createDaemon = (config = {}) => {
 
 module.exports = {
   createDaemon,
+  loadConfigFile,
 }

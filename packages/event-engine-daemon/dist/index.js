@@ -103,7 +103,7 @@ const definitions = [
 },
     factory: (payload) => ({ ...payload }),
     customValidate: null,
-    deduplicationId: (payload, db, ctx) => (({ plugin }) => 'daemon#plugin#start#requested#' + plugin)(payload, db, ctx || context),
+    deduplicationId: (payload, db, ctx) => ((payload) => payload?.id)(payload, db, ctx || context),
     partitionKey: (payload, db, ctx) => (({ plugin }) => 'daemon#plugin#' + plugin)(payload, db, ctx || context),
     async validate(payload, db) {
       validateSchema(this.schema, payload)
@@ -148,7 +148,7 @@ const definitions = [
 },
     factory: (payload) => ({ ...payload }),
     customValidate: null,
-    deduplicationId: (payload, db, ctx) => (({ plugin }) => 'daemon#plugin#started#' + plugin)(payload, db, ctx || context),
+    deduplicationId: (payload, db, ctx) => ((payload) => payload?.id)(payload, db, ctx || context),
     partitionKey: (payload, db, ctx) => (({ plugin }) => 'daemon#plugin#' + plugin)(payload, db, ctx || context),
     async validate(payload, db) {
       validateSchema(this.schema, payload)
@@ -189,7 +189,7 @@ const definitions = [
 },
     factory: (payload) => ({ ...payload }),
     customValidate: null,
-    deduplicationId: (payload, db, ctx) => (({ plugin }) => 'daemon#plugin#stop#requested#' + plugin)(payload, db, ctx || context),
+    deduplicationId: (payload, db, ctx) => ((payload) => payload?.id)(payload, db, ctx || context),
     partitionKey: (payload, db, ctx) => (({ plugin }) => 'daemon#plugin#' + plugin)(payload, db, ctx || context),
     async validate(payload, db) {
       validateSchema(this.schema, payload)
@@ -234,7 +234,7 @@ const definitions = [
 },
     factory: (payload) => ({ ...payload }),
     customValidate: null,
-    deduplicationId: (payload, db, ctx) => (({ plugin }) => 'daemon#plugin#stopped#' + plugin)(payload, db, ctx || context),
+    deduplicationId: (payload, db, ctx) => ((payload) => payload?.id)(payload, db, ctx || context),
     partitionKey: (payload, db, ctx) => (({ plugin }) => 'daemon#plugin#' + plugin)(payload, db, ctx || context),
     async validate(payload, db) {
       validateSchema(this.schema, payload)
@@ -278,7 +278,7 @@ const definitions = [
 },
     factory: (payload) => ({ ...payload }),
     customValidate: null,
-    deduplicationId: (payload, db, ctx) => (() => 'daemon#start#requested')(payload, db, ctx || context),
+    deduplicationId: (payload, db, ctx) => ((payload) => payload?.id)(payload, db, ctx || context),
     partitionKey: (payload, db, ctx) => (() => 'daemon#lifecycle')(payload, db, ctx || context),
     async validate(payload, db) {
       validateSchema(this.schema, payload)
@@ -326,7 +326,7 @@ const definitions = [
 },
     factory: (payload) => ({ ...payload }),
     customValidate: null,
-    deduplicationId: (payload, db, ctx) => (() => 'daemon#started')(payload, db, ctx || context),
+    deduplicationId: (payload, db, ctx) => ((payload) => payload?.id)(payload, db, ctx || context),
     partitionKey: (payload, db, ctx) => (() => 'daemon#lifecycle')(payload, db, ctx || context),
     async validate(payload, db) {
       validateSchema(this.schema, payload)
@@ -365,7 +365,7 @@ const definitions = [
 },
     factory: (payload) => ({ ...payload }),
     customValidate: null,
-    deduplicationId: (payload, db, ctx) => (() => 'daemon#stop#requested')(payload, db, ctx || context),
+    deduplicationId: (payload, db, ctx) => ((payload) => payload?.id)(payload, db, ctx || context),
     partitionKey: (payload, db, ctx) => (() => 'daemon#lifecycle')(payload, db, ctx || context),
     async validate(payload, db) {
       validateSchema(this.schema, payload)
@@ -406,7 +406,7 @@ const definitions = [
 },
     factory: (payload) => ({ ...payload }),
     customValidate: null,
-    deduplicationId: (payload, db, ctx) => (() => 'daemon#stopped')(payload, db, ctx || context),
+    deduplicationId: (payload, db, ctx) => ((payload) => payload?.id)(payload, db, ctx || context),
     partitionKey: (payload, db, ctx) => (() => 'daemon#lifecycle')(payload, db, ctx || context),
     async validate(payload, db) {
       validateSchema(this.schema, payload)
