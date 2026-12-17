@@ -3,7 +3,6 @@ description: |
   Emitted when an active schedule is temporarily paused.
 
 $partitionKey: "({ scheduleId }) => 'schedule#' + scheduleId"
-$deduplicationId: scheduleId
 
 type: object
 properties:
@@ -11,6 +10,8 @@ properties:
     $ref: uuid
     type: string
   reason:
+    type: string
+  eventNonce:
     type: string
 
 required: [scheduleId]

@@ -29,7 +29,14 @@ const resolvedPluginModule = (pluginSpec) => {
     if (pluginSpec.module) {
       return { pluginName: pluginSpec.name, pluginConfig, pluginModule: pluginSpec.module }
     }
-    if (pluginSpec.definitions || pluginSpec.sideEffects || pluginSpec.projections) {
+    if (
+      pluginSpec.definitions ||
+      pluginSpec.sideEffects ||
+      pluginSpec.projections ||
+      pluginSpec.schemaSql ||
+      pluginSpec.applySchema ||
+      pluginSpec.upcasters
+    ) {
       return { pluginName: pluginSpec.name, pluginConfig, pluginModule: pluginSpec }
     }
     const pluginName = pluginSpec.name
@@ -53,7 +60,7 @@ const createDaemon = (config = {}) => {
   }
 
   const db = SqliteDb({ dbPath })
-  const rawDb = typeof db._getDb === 'function' ? db._getDb() : undefined
+  const rawDb = typeof db._getDb === 'function' ? db._getDb() : db._rawDb
   const loadedPlugins = new Map()
   const pendingPlugins = []
 
@@ -65,8 +72,23 @@ const createDaemon = (config = {}) => {
 
   const registerLoadedPlugin = ({ plugin, pluginName, pluginConfig }) => {
     const name = plugin.name || pluginName
+    let schemaPromise = null
+    if (typeof plugin.applySchema === 'function') {
+      const res = plugin.applySchema(db)
+      if (isThenable(res)) schemaPromise = res
+    } else if (typeof plugin.schemaSql === 'string' && plugin.schemaSql.trim()) {
+      if (rawDb && typeof rawDb.exec === 'function') {
+        rawDb.exec(plugin.schemaSql)
+      }
+    }
     if (Array.isArray(plugin.definitions)) {
       plugin.definitions.forEach((def) => engine.registerDefinition(def))
+    }
+    if (plugin.upcasters) {
+      engine.registerUpcaster(plugin.upcasters)
+    }
+    if (plugin.projections) {
+      engine.registerProjection(plugin.projections)
     }
     if (Array.isArray(plugin.sideEffects)) {
       plugin.sideEffects.forEach((eff) => {
@@ -85,6 +107,7 @@ const createDaemon = (config = {}) => {
       })
     }
     loadedPlugins.set(name, { name, plugin, config: pluginConfig })
+    return schemaPromise
   }
 
   if (Array.isArray(config.plugins)) {
@@ -96,7 +119,8 @@ const createDaemon = (config = {}) => {
           produced.then((plugin) => registerLoadedPlugin({ plugin, pluginName, pluginConfig }))
         )
       } else {
-        registerLoadedPlugin({ plugin: produced, pluginName, pluginConfig })
+        const schemaPromise = registerLoadedPlugin({ plugin: produced, pluginName, pluginConfig })
+        if (schemaPromise) pendingPlugins.push(schemaPromise)
       }
     }
   }
@@ -149,9 +173,19 @@ const createDaemon = (config = {}) => {
     })
   }
 
-  const activePluginNames = () =>
+  const hasLifecycleHandler = (plugin, expectedEventType) =>
+    Array.isArray(plugin.sideEffects) &&
+    plugin.sideEffects.some((eff) => {
+      const pred = eff?.predicate
+      if (!pred) return false
+      if (typeof pred === 'string') return pred === expectedEventType || pred === 'daemon.*'
+      if (typeof pred === 'object') return pred['.type'] === expectedEventType
+      return false
+    })
+
+  const activePluginNames = (expectedEventType) =>
     Array.from(loadedPlugins.entries())
-      .filter(([, { plugin }]) => Array.isArray(plugin.sideEffects) && plugin.sideEffects.length > 0)
+      .filter(([, { plugin }]) => hasLifecycleHandler(plugin, expectedEventType))
       .map(([name]) => name)
 
   const start = async () => {
@@ -188,7 +222,7 @@ const createDaemon = (config = {}) => {
     }
 
     const pluginNames = Array.from(loadedPlugins.keys())
-    const lifecyclePlugins = activePluginNames()
+    const lifecyclePlugins = activePluginNames('daemon.plugin.start.requested')
 
     await engine.ingress({
       type: 'daemon.start.requested',
@@ -218,7 +252,7 @@ const createDaemon = (config = {}) => {
   }
 
   const stop = async () => {
-    const lifecyclePlugins = activePluginNames()
+    const lifecyclePlugins = activePluginNames('daemon.plugin.stop.requested')
 
     await engine.ingress({
       type: 'daemon.stop.requested',

@@ -159,3 +159,76 @@ test('Daemon - persists SQLite events across restarts and passes db/rawDb to fac
     fs.rmSync(tmpDir, { recursive: true, force: true })
   }
 })
+
+test('Daemon - applies plugin schemaSql / applySchema and executes array & object-map projections', async () => {
+  const syncSchemaPlugin = {
+    name: 'tasks-schema-sql-plugin',
+    schemaSql: `
+      CREATE TABLE IF NOT EXISTS daemon_tasks (
+        task_id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        done INTEGER NOT NULL DEFAULT 0
+      );
+    `,
+    projections: [
+      {
+        predicate: { '.type': 'task.created' },
+        run: (evt, { db }) => {
+          const raw = db._getDb()
+          raw.prepare('INSERT INTO daemon_tasks (task_id, title, done) VALUES (?, ?, 0)').run(
+            evt.payload.taskId,
+            evt.payload.title
+          )
+        },
+      },
+    ],
+  }
+
+  const asyncApplySchemaPlugin = async () => ({
+    name: 'task-metrics-plugin',
+    applySchema: async (db) => {
+      await Promise.resolve()
+      db._getDb().exec(`
+        CREATE TABLE IF NOT EXISTS daemon_task_metrics (
+          metric_key TEXT PRIMARY KEY,
+          total INTEGER NOT NULL DEFAULT 0
+        );
+      `)
+    },
+    projections: {
+      'task.*': (evt, { db }) => {
+        db._getDb().prepare(`
+          INSERT INTO daemon_task_metrics (metric_key, total) VALUES (?, 1)
+          ON CONFLICT(metric_key) DO UPDATE SET total = total + 1
+        `).run(evt.type)
+      },
+    },
+  })
+
+  const daemon = createDaemon({
+    storage: { db: ':memory:' },
+    plugins: [
+      { name: 'tasks-schema-sql-plugin', module: syncSchemaPlugin },
+      { name: 'task-metrics-plugin', module: asyncApplySchemaPlugin },
+    ],
+  })
+
+  await daemon.start()
+
+  await daemon.engine.ingress({
+    type: 'task.created',
+    version: '1.0.0',
+    payload: { taskId: 't-1', title: 'Wire daemon projections' },
+  })
+
+  const rawDb = daemon.db._getDb()
+  const taskRow = rawDb.prepare('SELECT task_id, title, done FROM daemon_tasks WHERE task_id = ?').get('t-1')
+  assert.deepEqual({ ...taskRow }, { task_id: 't-1', title: 'Wire daemon projections', done: 0 })
+
+  const metricRow = rawDb
+    .prepare('SELECT metric_key, total FROM daemon_task_metrics WHERE metric_key = ?')
+    .get('task.created')
+  assert.deepEqual({ ...metricRow }, { metric_key: 'task.created', total: 1 })
+
+  await daemon.stop()
+})

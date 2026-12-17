@@ -33,8 +33,11 @@ The **`schedule`** library defines a complete ontology for event-sourced timers,
 | `name` | `string` | No | Human-readable schedule identifier or description. |
 | `cron` | `string` | No | Standard 5-field cron expression (e.g. "0 9 * * *"). |
 | `at` | `number` | No | Millisecond timestamp from epoch for one-off scheduled triggers. |
+| `intervalMs` | `number` | No | Fixed recurring interval in milliseconds (minimum 1000ms). |
+| `missedPolicy` | `string` | No | Policy for overdue recurring schedules ('fire' or 'skip'). |
 | `targetEvent` | `object` | Yes | The event type, version, and payload to emit when triggered. |
 | `status` | `string` | No | - |
+| `eventNonce` | `string` | No | Optional caller-supplied deduplication nonce for state-transition events. |
 
 #### Database Schema
 
@@ -55,8 +58,11 @@ Emitted when a schedule is permanently cancelled.
 | `name` | `string` | No | Human-readable schedule identifier or description. |
 | `cron` | `string` | No | Standard 5-field cron expression (e.g. "0 9 * * *"). |
 | `at` | `number` | No | Millisecond timestamp from epoch for one-off scheduled triggers. |
+| `intervalMs` | `number` | No | Fixed recurring interval in milliseconds (minimum 1000ms). |
+| `missedPolicy` | `string` | No | Policy for overdue recurring schedules ('fire' or 'skip'). |
 | `targetEvent` | `object` | No | The event type, version, and payload to emit when triggered. |
 | `status` | `string` | No | - |
+| `eventNonce` | `string` | No | Optional caller-supplied deduplication nonce for state-transition events. |
 | `reason` | `string` | No | - |
 
 #### Database Schema
@@ -78,8 +84,11 @@ Emitted when a triggered schedule's target event or action successfully complete
 | `name` | `string` | No | Human-readable schedule identifier or description. |
 | `cron` | `string` | No | Standard 5-field cron expression (e.g. "0 9 * * *"). |
 | `at` | `number` | No | Millisecond timestamp from epoch for one-off scheduled triggers. |
+| `intervalMs` | `number` | No | Fixed recurring interval in milliseconds (minimum 1000ms). |
+| `missedPolicy` | `string` | No | Policy for overdue recurring schedules ('fire' or 'skip'). |
 | `targetEvent` | `object` | No | The event type, version, and payload to emit when triggered. |
 | `status` | `string` | No | - |
+| `eventNonce` | `string` | No | Optional caller-supplied deduplication nonce for state-transition events. |
 | `occurrenceTimestamp` | `number` | Yes | - |
 
 #### Database Schema
@@ -101,8 +110,11 @@ Emitted when a schedule execution fails, enabling retry or dead-letter handling.
 | `name` | `string` | No | Human-readable schedule identifier or description. |
 | `cron` | `string` | No | Standard 5-field cron expression (e.g. "0 9 * * *"). |
 | `at` | `number` | No | Millisecond timestamp from epoch for one-off scheduled triggers. |
+| `intervalMs` | `number` | No | Fixed recurring interval in milliseconds (minimum 1000ms). |
+| `missedPolicy` | `string` | No | Policy for overdue recurring schedules ('fire' or 'skip'). |
 | `targetEvent` | `object` | No | The event type, version, and payload to emit when triggered. |
 | `status` | `string` | No | - |
+| `eventNonce` | `string` | No | Optional caller-supplied deduplication nonce for state-transition events. |
 | `occurrenceTimestamp` | `number` | Yes | - |
 | `error` | `string` | Yes | - |
 
@@ -125,8 +137,11 @@ Emitted when an offline system recovers and detects missed execution windows.
 | `name` | `string` | No | Human-readable schedule identifier or description. |
 | `cron` | `string` | No | Standard 5-field cron expression (e.g. "0 9 * * *"). |
 | `at` | `number` | No | Millisecond timestamp from epoch for one-off scheduled triggers. |
+| `intervalMs` | `number` | No | Fixed recurring interval in milliseconds (minimum 1000ms). |
+| `missedPolicy` | `string` | No | Policy for overdue recurring schedules ('fire' or 'skip'). |
 | `targetEvent` | `object` | No | The event type, version, and payload to emit when triggered. |
 | `status` | `string` | No | - |
+| `eventNonce` | `string` | No | Optional caller-supplied deduplication nonce for state-transition events. |
 | `occurrenceTimestamp` | `number` | Yes | - |
 
 #### Database Schema
@@ -148,8 +163,11 @@ Emitted when an active schedule is temporarily paused.
 | `name` | `string` | No | Human-readable schedule identifier or description. |
 | `cron` | `string` | No | Standard 5-field cron expression (e.g. "0 9 * * *"). |
 | `at` | `number` | No | Millisecond timestamp from epoch for one-off scheduled triggers. |
+| `intervalMs` | `number` | No | Fixed recurring interval in milliseconds (minimum 1000ms). |
+| `missedPolicy` | `string` | No | Policy for overdue recurring schedules ('fire' or 'skip'). |
 | `targetEvent` | `object` | No | The event type, version, and payload to emit when triggered. |
 | `status` | `string` | No | - |
+| `eventNonce` | `string` | No | Optional caller-supplied deduplication nonce for state-transition events. |
 | `reason` | `string` | No | - |
 
 #### Database Schema
@@ -171,8 +189,11 @@ Emitted when a new delayed or recurring schedule is registered in the engine.
 | `name` | `string` | No | Human-readable schedule identifier or description. |
 | `cron` | `string` | No | Standard 5-field cron expression (e.g. "0 9 * * *"). |
 | `at` | `number` | No | Millisecond timestamp from epoch for one-off scheduled triggers. |
+| `intervalMs` | `number` | No | Fixed recurring interval in milliseconds (minimum 1000ms). |
+| `missedPolicy` | `string` | No | Policy for overdue recurring schedules ('fire' or 'skip'). |
 | `targetEvent` | `object` | Yes | The event type, version, and payload to emit when triggered. |
 | `status` | `string` | No | - |
+| `eventNonce` | `string` | No | Optional caller-supplied deduplication nonce for state-transition events. |
 
 #### Database Schema
 
@@ -193,8 +214,11 @@ Emitted when a paused schedule is resumed.
 | `name` | `string` | No | Human-readable schedule identifier or description. |
 | `cron` | `string` | No | Standard 5-field cron expression (e.g. "0 9 * * *"). |
 | `at` | `number` | No | Millisecond timestamp from epoch for one-off scheduled triggers. |
+| `intervalMs` | `number` | No | Fixed recurring interval in milliseconds (minimum 1000ms). |
+| `missedPolicy` | `string` | No | Policy for overdue recurring schedules ('fire' or 'skip'). |
 | `targetEvent` | `object` | No | The event type, version, and payload to emit when triggered. |
 | `status` | `string` | No | - |
+| `eventNonce` | `string` | No | Optional caller-supplied deduplication nonce for state-transition events. |
 
 #### Database Schema
 
@@ -215,8 +239,11 @@ Emitted by a scheduler node when time T arrives. Carries the occurrence timestam
 | `name` | `string` | No | Human-readable schedule identifier or description. |
 | `cron` | `string` | No | Standard 5-field cron expression (e.g. "0 9 * * *"). |
 | `at` | `number` | No | Millisecond timestamp from epoch for one-off scheduled triggers. |
+| `intervalMs` | `number` | No | Fixed recurring interval in milliseconds (minimum 1000ms). |
+| `missedPolicy` | `string` | No | Policy for overdue recurring schedules ('fire' or 'skip'). |
 | `targetEvent` | `object` | Yes | The event type, version, and payload to emit when triggered. |
 | `status` | `string` | No | - |
+| `eventNonce` | `string` | No | Optional caller-supplied deduplication nonce for state-transition events. |
 | `occurrenceTimestamp` | `number` | Yes | Epoch millisecond timestamp of this specific trigger occurrence. |
 
 #### Database Schema
@@ -238,8 +265,11 @@ Emitted when an active schedule's cron expression, target timestamp, or target e
 | `name` | `string` | No | Human-readable schedule identifier or description. |
 | `cron` | `string` | No | Standard 5-field cron expression (e.g. "0 9 * * *"). |
 | `at` | `number` | No | Millisecond timestamp from epoch for one-off scheduled triggers. |
+| `intervalMs` | `number` | No | Fixed recurring interval in milliseconds (minimum 1000ms). |
+| `missedPolicy` | `string` | No | Policy for overdue recurring schedules ('fire' or 'skip'). |
 | `targetEvent` | `object` | No | The event type, version, and payload to emit when triggered. |
 | `status` | `string` | No | - |
+| `eventNonce` | `string` | No | Optional caller-supplied deduplication nonce for state-transition events. |
 
 #### Database Schema
 

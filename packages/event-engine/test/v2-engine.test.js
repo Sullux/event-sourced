@@ -174,3 +174,74 @@ test('EventsEngine - Backup stream and debounced side-effect cursor checkpointin
   assert.strictEqual(backupCheckpoints[0].key, 'side_effects_cursor')
   assert.strictEqual(backupCheckpoints[0].payload.lastCompletedSideEffectEventId, backedUpEvents[0].id)
 })
+
+test('EventsEngine - dynamic registerProjection, registerUpcaster, and registerPlugin', async () => {
+  const db = SqliteDb({ dbPath: ':memory:' })
+  const logA = []
+  const logB = []
+  const logC = []
+  const sideEffects = []
+
+  const engine = EventsEngine({ db })
+
+  // 1. Single { predicate, run }
+  engine.registerProjection({
+    predicate: { '.type': 'item.added' },
+    run: async (evt) => logA.push(evt.payload.item),
+  })
+
+  // 2. Object map { [predicate]: fn }
+  engine.registerProjection({
+    'item.*': async (evt) => logB.push(evt.type),
+  })
+
+  // 3. Plugin with definitions, upcasters, array projections, and sideEffects
+  engine.registerPlugin({
+    name: 'test-plugin',
+    definitions: [
+      {
+        type: 'item.added',
+        version: '1.0.1',
+        validate: (payload) => {
+          if (!payload.item) throw new Error('item required')
+        },
+      },
+    ],
+    upcasters: {
+      'item.added@1.0.0': {
+        targetVersion: '1.0.1',
+        upcast: (payload) => ({ ...payload, item: payload.name, upcasted: true }),
+      },
+    },
+    projections: [
+      {
+        predicate: { '.type': 'item.added', '.version': '1.0.1' },
+        run: async (evt) => logC.push(evt.payload.upcasted),
+      },
+    ],
+    sideEffects: [
+      {
+        predicate: { '.type': 'item.added' },
+        handler: async (evt) => sideEffects.push(evt.payload.item),
+      },
+    ],
+  })
+
+  await engine.ingress({
+    type: 'item.added',
+    version: '1.0.0',
+    payload: { name: 'wrench' },
+  })
+
+  assert.deepStrictEqual(logA, ['wrench'])
+  assert.deepStrictEqual(logB, ['item.added'])
+  assert.deepStrictEqual(logC, [true])
+  assert.deepStrictEqual(sideEffects, ['wrench'])
+
+  // Verify projections also run on replay
+  await engine.replay({ replayId: 'test-dyn-proj', runSideEffects: false })
+  assert.deepStrictEqual(logA, ['wrench', 'wrench'])
+  assert.deepStrictEqual(logB, ['item.added', 'item.added'])
+
+  await engine.close()
+})

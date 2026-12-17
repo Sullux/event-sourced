@@ -1,6 +1,6 @@
 {
   "name": "@sullux/event-engine-api-plugin",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "HTTP and Server-Sent Events (SSE) API plugin over Unix Domain Sockets and TCP for @sullux/event-engine and @sullux/event-engine-daemon.",
   "main": "index.js",
   "scripts": {

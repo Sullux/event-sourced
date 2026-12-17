@@ -1,6 +1,6 @@
 # @sullux/event-engine-schedules-plugin
 
-Cron schedules, delayed event triggers, and resilient timer plugin for `@sullux/event-engine`.
+Cron schedules, fixed-interval timers, delayed event triggers, and SQLite-projected scheduler runtime for `@sullux/event-engine` and `@sullux/event-engine-daemon`.
 
 ## Documentation
 
@@ -17,21 +17,49 @@ yarn add @sullux/event-engine @sullux/event-engine-schedules-plugin
 
 ## Quick Start
 
+### With `@sullux/event-engine-daemon` (`daemon.yaml`)
+
+```yaml
+nodeId: local-bus
+storage:
+  db: ./var/events.db
+
+plugins:
+  - name: "@sullux/event-engine-schedules-plugin"
+    config:
+      pollIntervalMs: 1000
+      utc: false
+```
+
+### Programmatic Usage
+
 ```javascript
-const { EventEngine } = require('@sullux/event-engine')
-const schedulesPlugin = require('@sullux/event-engine-schedules-plugin')
+const { EventsEngine } = require('@sullux/event-engine')
+const { SqliteDb } = require('@sullux/event-engine/db/sqlite')
+const { schedulesPluginFactory } = require('@sullux/event-engine-schedules-plugin')
 
 const main = async () => {
-  const engine = EventEngine({ databasePath: './events.db' })
-  engine.registerPlugin(schedulesPlugin)
+  const db = SqliteDb({ dbPath: './events.db' })
+  const plugin = schedulesPluginFactory({ pollIntervalMs: 1000, utc: false })
+  await plugin.applySchema(db)
+
+  const engine = EventsEngine({ db, plugins: [plugin] })
 
   // Register a recurring daily cron schedule
-  const schedule = await engine.ingress('schedule.registered@1.0.0', {
-    scheduleId: 'sched_daily_backup',
-    cron: '0 0 * * *',
-    targetEventType: 'system.backup.requested@1.0.0',
-    targetPayload: { full: true },
-    enabled: true,
+  const schedule = await engine.ingress({
+    type: 'schedule.registered',
+    version: '1.0.0',
+    payload: {
+      scheduleId: 'sched_daily_backup',
+      cron: '0 0 * * *',
+      missedPolicy: 'fire',
+      targetEvent: {
+        type: 'system.backup.requested',
+        version: '1.0.0',
+        payload: { full: true },
+      },
+      status: 'active',
+    },
   })
 
   console.log('Schedule registered:', schedule.id)
@@ -42,7 +70,7 @@ main()
 
 ## Contributing
 
-Contributions are welcome! Please ensure all code adheres to project guidelines (Vanilla JS, functional factories, zero external dependencies, 100% test coverage).
+Contributions are welcome! Please ensure all code adheres to project guidelines (Vanilla JS, functional factories, minimal dependencies, thorough test coverage).
 
 ```bash
 yarn test
