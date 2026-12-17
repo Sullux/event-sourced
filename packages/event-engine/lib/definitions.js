@@ -60,8 +60,42 @@ const createDefinitionsRegistry = (initialDefs = {}) => {
     return `${type}#default`
   }
 
+  const registerUpcaster = (upcasterInput) => {
+    if (!upcasterInput) return
+    if (Array.isArray(upcasterInput)) {
+      upcasterInput.forEach(registerUpcaster)
+      return
+    }
+    if (typeof upcasterInput === 'object') {
+      if (upcasterInput.type && upcasterInput.version && typeof upcasterInput.upcast === 'function') {
+        const key = `${upcasterInput.type}@${upcasterInput.version}`
+        const existing = definitions.get(key) || {
+          type: upcasterInput.type,
+          version: upcasterInput.version,
+        }
+        definitions.set(key, {
+          ...existing,
+          upcast: upcasterInput.upcast,
+          targetVersion: upcasterInput.targetVersion || upcasterInput.nextVersion,
+        })
+        return
+      }
+      for (const [key, val] of Object.entries(upcasterInput)) {
+        if (!val || typeof val.upcast !== 'function') continue
+        const [type, version = '1.0.0'] = key.split('@')
+        registerUpcaster({
+          type,
+          version,
+          upcast: val.upcast,
+          targetVersion: val.targetVersion || val.nextVersion,
+        })
+      }
+    }
+  }
+
   return {
     registerDefinition,
+    registerUpcaster,
     getDefinition,
     validatePayload,
     getDeduplicationId,

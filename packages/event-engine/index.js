@@ -1,7 +1,7 @@
 const { ulidFactory } = require('./lib/ulid')
 const { createDefinitionsRegistry } = require('./lib/definitions')
 const { createBackupManager } = require('./lib/backup')
-const { runProjections } = require('./lib/projections')
+const { runProjections, normalizeProjections } = require('./lib/projections')
 const { runSideEffectsDirect, createSideEffectProcessor } = require('./lib/side-effects')
 const { createSubscriptionsManager } = require('./lib/subscriptions')
 const { createIngress } = require('./lib/ingress')
@@ -24,12 +24,7 @@ const EventsEngine = (options = {}) => {
 
   const generateUlid = ulidFactory(nowFn, randomFn)
   const registry = createDefinitionsRegistry(eventDefinitions)
-  if (Array.isArray(options.plugins)) {
-    options.plugins.forEach(plugin => {
-      const defs = plugin.definitions || (Array.isArray(plugin) ? plugin : [])
-      defs.forEach(def => registry.registerDefinition(def))
-    })
-  }
+  const registeredProjections = [...normalizeProjections(projections)]
   const backupMgr = createBackupManager({ driver: backup, debounceMs: backupDebounceMs })
 
   const bootCleanupPromise =
@@ -39,7 +34,43 @@ const EventsEngine = (options = {}) => {
 
   const { subscriptions, subscribe, unsubscribe, subscribeActive } = createSubscriptionsManager({ generateUlid, db })
 
-  const runProj = (evt, activeProj, ctx) => runProjections(evt, activeProj, { registry, projections, db, filesystem, context: ctx })
+  const registerProjection = (projInput) => {
+    if (!projInput) return
+    registeredProjections.push(...normalizeProjections(projInput))
+  }
+
+  const registerUpcaster = (upcasterInput) => {
+    registry.registerUpcaster(upcasterInput)
+  }
+
+  const registerPlugin = (plugin) => {
+    if (!plugin) return
+    const defs = plugin.definitions || (Array.isArray(plugin) ? plugin : [])
+    defs.forEach(def => registry.registerDefinition(def))
+    if (plugin.upcasters) {
+      registerUpcaster(plugin.upcasters)
+    }
+    if (plugin.projections) {
+      registerProjection(plugin.projections)
+    }
+    if (Array.isArray(plugin.sideEffects)) {
+      plugin.sideEffects.forEach(eff => {
+        if (eff && eff.predicate && typeof eff.handler === 'function') {
+          subscribe({
+            predicate: eff.predicate,
+            handler: eff.handler,
+            immediate: eff.immediate ?? true,
+          })
+        }
+      })
+    }
+  }
+
+  if (Array.isArray(options.plugins)) {
+    options.plugins.forEach(registerPlugin)
+  }
+
+  const runProj = (evt, activeProj, ctx) => runProjections(evt, activeProj, { registry, projections: registeredProjections, db, filesystem, context: ctx })
   const runSideEffDirect = (evt, activeEff, ctx) => runSideEffectsDirect(evt, activeEff, { registry, effects, filesystem, context: ctx })
 
   const { processSideEffects, scheduleSideEffects, stopScheduling } = createSideEffectProcessor({ db, registry, effects, subscriptions, filesystem, backupMgr })
@@ -131,6 +162,9 @@ const EventsEngine = (options = {}) => {
     replay,
     query,
     registerDefinition: (def) => registry.registerDefinition(def),
+    registerProjection,
+    registerUpcaster,
+    registerPlugin,
     processSideEffects: safeProcessSideEffects,
     flush,
     close,

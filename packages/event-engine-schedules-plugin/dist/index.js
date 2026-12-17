@@ -50,6 +50,20 @@ const definitions = [
       "type": "number",
       "description": "Millisecond timestamp from epoch for one-off scheduled triggers."
     },
+    "intervalMs": {
+      "type": "number",
+      "minimum": 1000,
+      "description": "Fixed recurring interval in milliseconds (minimum 1000ms)."
+    },
+    "missedPolicy": {
+      "type": "string",
+      "enum": [
+        "fire",
+        "skip"
+      ],
+      "default": "fire",
+      "description": "Policy for overdue recurring schedules ('fire' or 'skip')."
+    },
     "targetEvent": {
       "type": "object",
       "description": "The event type, version, and payload to emit when triggered.",
@@ -76,8 +90,14 @@ const definitions = [
         "active",
         "paused",
         "completed",
-        "cancelled"
-      ]
+        "cancelled",
+        "missed"
+      ],
+      "default": "active"
+    },
+    "eventNonce": {
+      "type": "string",
+      "description": "Optional caller-supplied deduplication nonce for state-transition events."
     },
     "reason": {
       "type": "string"
@@ -96,7 +116,7 @@ const definitions = [
 },
     factory: null,
     customValidate: null,
-    deduplicationId: (payload, db, ctx) => ((payload) => payload?.scheduleId)(payload, db, ctx || context),
+    deduplicationId: (payload, db, ctx) => (({ eventNonce, deduplicationId }) => eventNonce || deduplicationId || null)(payload, db, ctx || context),
     partitionKey: (payload, db, ctx) => (({ scheduleId }) => 'schedule#' + scheduleId)(payload, db, ctx || context),
     async validate(payload, db) {
       validateSchema(this.schema, payload)
@@ -136,6 +156,20 @@ const definitions = [
       "type": "number",
       "description": "Millisecond timestamp from epoch for one-off scheduled triggers."
     },
+    "intervalMs": {
+      "type": "number",
+      "minimum": 1000,
+      "description": "Fixed recurring interval in milliseconds (minimum 1000ms)."
+    },
+    "missedPolicy": {
+      "type": "string",
+      "enum": [
+        "fire",
+        "skip"
+      ],
+      "default": "fire",
+      "description": "Policy for overdue recurring schedules ('fire' or 'skip')."
+    },
     "targetEvent": {
       "type": "object",
       "description": "The event type, version, and payload to emit when triggered.",
@@ -162,8 +196,14 @@ const definitions = [
         "active",
         "paused",
         "completed",
-        "cancelled"
-      ]
+        "cancelled",
+        "missed"
+      ],
+      "default": "active"
+    },
+    "eventNonce": {
+      "type": "string",
+      "description": "Optional caller-supplied deduplication nonce for state-transition events."
     },
     "occurrenceTimestamp": {
       "type": "number"
@@ -223,6 +263,20 @@ const definitions = [
       "type": "number",
       "description": "Millisecond timestamp from epoch for one-off scheduled triggers."
     },
+    "intervalMs": {
+      "type": "number",
+      "minimum": 1000,
+      "description": "Fixed recurring interval in milliseconds (minimum 1000ms)."
+    },
+    "missedPolicy": {
+      "type": "string",
+      "enum": [
+        "fire",
+        "skip"
+      ],
+      "default": "fire",
+      "description": "Policy for overdue recurring schedules ('fire' or 'skip')."
+    },
     "targetEvent": {
       "type": "object",
       "description": "The event type, version, and payload to emit when triggered.",
@@ -249,8 +303,14 @@ const definitions = [
         "active",
         "paused",
         "completed",
-        "cancelled"
-      ]
+        "cancelled",
+        "missed"
+      ],
+      "default": "active"
+    },
+    "eventNonce": {
+      "type": "string",
+      "description": "Optional caller-supplied deduplication nonce for state-transition events."
     },
     "occurrenceTimestamp": {
       "type": "number"
@@ -314,6 +374,20 @@ const definitions = [
       "type": "number",
       "description": "Millisecond timestamp from epoch for one-off scheduled triggers."
     },
+    "intervalMs": {
+      "type": "number",
+      "minimum": 1000,
+      "description": "Fixed recurring interval in milliseconds (minimum 1000ms)."
+    },
+    "missedPolicy": {
+      "type": "string",
+      "enum": [
+        "fire",
+        "skip"
+      ],
+      "default": "fire",
+      "description": "Policy for overdue recurring schedules ('fire' or 'skip')."
+    },
     "targetEvent": {
       "type": "object",
       "description": "The event type, version, and payload to emit when triggered.",
@@ -340,8 +414,14 @@ const definitions = [
         "active",
         "paused",
         "completed",
-        "cancelled"
-      ]
+        "cancelled",
+        "missed"
+      ],
+      "default": "active"
+    },
+    "eventNonce": {
+      "type": "string",
+      "description": "Optional caller-supplied deduplication nonce for state-transition events."
     },
     "occurrenceTimestamp": {
       "type": "number"
@@ -401,6 +481,20 @@ const definitions = [
       "type": "number",
       "description": "Millisecond timestamp from epoch for one-off scheduled triggers."
     },
+    "intervalMs": {
+      "type": "number",
+      "minimum": 1000,
+      "description": "Fixed recurring interval in milliseconds (minimum 1000ms)."
+    },
+    "missedPolicy": {
+      "type": "string",
+      "enum": [
+        "fire",
+        "skip"
+      ],
+      "default": "fire",
+      "description": "Policy for overdue recurring schedules ('fire' or 'skip')."
+    },
     "targetEvent": {
       "type": "object",
       "description": "The event type, version, and payload to emit when triggered.",
@@ -427,8 +521,14 @@ const definitions = [
         "active",
         "paused",
         "completed",
-        "cancelled"
-      ]
+        "cancelled",
+        "missed"
+      ],
+      "default": "active"
+    },
+    "eventNonce": {
+      "type": "string",
+      "description": "Optional caller-supplied deduplication nonce for state-transition events."
     },
     "reason": {
       "type": "string"
@@ -447,7 +547,7 @@ const definitions = [
 },
     factory: null,
     customValidate: null,
-    deduplicationId: (payload, db, ctx) => ((payload) => payload?.scheduleId)(payload, db, ctx || context),
+    deduplicationId: (payload, db, ctx) => (({ eventNonce, deduplicationId }) => eventNonce || deduplicationId || null)(payload, db, ctx || context),
     partitionKey: (payload, db, ctx) => (({ scheduleId }) => 'schedule#' + scheduleId)(payload, db, ctx || context),
     async validate(payload, db) {
       validateSchema(this.schema, payload)
@@ -487,6 +587,20 @@ const definitions = [
       "type": "number",
       "description": "Millisecond timestamp from epoch for one-off scheduled triggers."
     },
+    "intervalMs": {
+      "type": "number",
+      "minimum": 1000,
+      "description": "Fixed recurring interval in milliseconds (minimum 1000ms)."
+    },
+    "missedPolicy": {
+      "type": "string",
+      "enum": [
+        "fire",
+        "skip"
+      ],
+      "default": "fire",
+      "description": "Policy for overdue recurring schedules ('fire' or 'skip')."
+    },
     "targetEvent": {
       "type": "object",
       "description": "The event type, version, and payload to emit when triggered.",
@@ -513,8 +627,14 @@ const definitions = [
         "active",
         "paused",
         "completed",
-        "cancelled"
-      ]
+        "cancelled",
+        "missed"
+      ],
+      "default": "active"
+    },
+    "eventNonce": {
+      "type": "string",
+      "description": "Optional caller-supplied deduplication nonce for state-transition events."
     }
   },
   "required": [
@@ -531,7 +651,7 @@ const definitions = [
 },
     factory: (payload) => ({ ...payload }),
     customValidate: null,
-    deduplicationId: (payload, db, ctx) => ((payload) => payload?.scheduleId)(payload, db, ctx || context),
+    deduplicationId: (payload, db, ctx) => (({ scheduleId, eventNonce }) => eventNonce ? scheduleId + '#' + eventNonce : scheduleId)(payload, db, ctx || context),
     partitionKey: (payload, db, ctx) => (({ scheduleId }) => 'schedule#' + scheduleId)(payload, db, ctx || context),
     async validate(payload, db) {
       validateSchema(this.schema, payload)
@@ -571,6 +691,20 @@ const definitions = [
       "type": "number",
       "description": "Millisecond timestamp from epoch for one-off scheduled triggers."
     },
+    "intervalMs": {
+      "type": "number",
+      "minimum": 1000,
+      "description": "Fixed recurring interval in milliseconds (minimum 1000ms)."
+    },
+    "missedPolicy": {
+      "type": "string",
+      "enum": [
+        "fire",
+        "skip"
+      ],
+      "default": "fire",
+      "description": "Policy for overdue recurring schedules ('fire' or 'skip')."
+    },
     "targetEvent": {
       "type": "object",
       "description": "The event type, version, and payload to emit when triggered.",
@@ -597,8 +731,14 @@ const definitions = [
         "active",
         "paused",
         "completed",
-        "cancelled"
-      ]
+        "cancelled",
+        "missed"
+      ],
+      "default": "active"
+    },
+    "eventNonce": {
+      "type": "string",
+      "description": "Optional caller-supplied deduplication nonce for state-transition events."
     }
   },
   "required": [
@@ -614,7 +754,7 @@ const definitions = [
 },
     factory: null,
     customValidate: null,
-    deduplicationId: (payload, db, ctx) => ((payload) => payload?.scheduleId)(payload, db, ctx || context),
+    deduplicationId: (payload, db, ctx) => (({ eventNonce, deduplicationId }) => eventNonce || deduplicationId || null)(payload, db, ctx || context),
     partitionKey: (payload, db, ctx) => (({ scheduleId }) => 'schedule#' + scheduleId)(payload, db, ctx || context),
     async validate(payload, db) {
       validateSchema(this.schema, payload)
@@ -654,6 +794,20 @@ const definitions = [
       "type": "number",
       "description": "Millisecond timestamp from epoch for one-off scheduled triggers."
     },
+    "intervalMs": {
+      "type": "number",
+      "minimum": 1000,
+      "description": "Fixed recurring interval in milliseconds (minimum 1000ms)."
+    },
+    "missedPolicy": {
+      "type": "string",
+      "enum": [
+        "fire",
+        "skip"
+      ],
+      "default": "fire",
+      "description": "Policy for overdue recurring schedules ('fire' or 'skip')."
+    },
     "targetEvent": {
       "type": "object",
       "description": "The event type, version, and payload to emit when triggered.",
@@ -680,8 +834,14 @@ const definitions = [
         "active",
         "paused",
         "completed",
-        "cancelled"
-      ]
+        "cancelled",
+        "missed"
+      ],
+      "default": "active"
+    },
+    "eventNonce": {
+      "type": "string",
+      "description": "Optional caller-supplied deduplication nonce for state-transition events."
     },
     "occurrenceTimestamp": {
       "type": "number",
@@ -743,6 +903,20 @@ const definitions = [
       "type": "number",
       "description": "Millisecond timestamp from epoch for one-off scheduled triggers."
     },
+    "intervalMs": {
+      "type": "number",
+      "minimum": 1000,
+      "description": "Fixed recurring interval in milliseconds (minimum 1000ms)."
+    },
+    "missedPolicy": {
+      "type": "string",
+      "enum": [
+        "fire",
+        "skip"
+      ],
+      "default": "fire",
+      "description": "Policy for overdue recurring schedules ('fire' or 'skip')."
+    },
     "targetEvent": {
       "type": "object",
       "description": "The event type, version, and payload to emit when triggered.",
@@ -769,8 +943,14 @@ const definitions = [
         "active",
         "paused",
         "completed",
-        "cancelled"
-      ]
+        "cancelled",
+        "missed"
+      ],
+      "default": "active"
+    },
+    "eventNonce": {
+      "type": "string",
+      "description": "Optional caller-supplied deduplication nonce for state-transition events."
     }
   },
   "required": [
@@ -786,7 +966,7 @@ const definitions = [
 },
     factory: (payload) => ({ ...payload }),
     customValidate: null,
-    deduplicationId: (payload, db, ctx) => ((payload) => payload?.scheduleId)(payload, db, ctx || context),
+    deduplicationId: (payload, db, ctx) => (({ eventNonce, deduplicationId }) => eventNonce || deduplicationId || null)(payload, db, ctx || context),
     partitionKey: (payload, db, ctx) => (({ scheduleId }) => 'schedule#' + scheduleId)(payload, db, ctx || context),
     async validate(payload, db) {
       validateSchema(this.schema, payload)

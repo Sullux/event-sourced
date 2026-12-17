@@ -14,7 +14,7 @@ $schema:
   $namespace: schedule
 
 $partitionKey: "({ scheduleId }) => 'schedule#' + scheduleId"
-$deduplicationId: scheduleId
+$deduplicationId: "({ eventNonce, deduplicationId }) => eventNonce || deduplicationId || null"
 
 type: object
 properties:
@@ -30,6 +30,15 @@ properties:
   at:
     type: number
     description: Millisecond timestamp from epoch for one-off scheduled triggers.
+  intervalMs:
+    type: number
+    minimum: 1000
+    description: Fixed recurring interval in milliseconds (minimum 1000ms).
+  missedPolicy:
+    type: string
+    enum: [fire, skip]
+    default: fire
+    description: Policy for overdue recurring schedules ('fire' or 'skip').
   targetEvent:
     type: object
     description: The event type, version, and payload to emit when triggered.
@@ -41,7 +50,11 @@ properties:
     additionalProperties: false
   status:
     type: string
-    enum: [active, paused, completed, cancelled]
+    enum: [active, paused, completed, cancelled, missed]
+    default: active
+  eventNonce:
+    type: string
+    description: Optional caller-supplied deduplication nonce for state-transition events.
 
 required: [scheduleId, targetEvent]
 additionalProperties: false
@@ -56,7 +69,25 @@ $dbSchema:
       name: "varchar(128)"
       cron: "varchar(64)"
       at: "bigint"
+      intervalMs:
+        name: interval_ms
+        dbtype: "INTEGER"
+      missedPolicy:
+        name: missed_policy
+        dbtype: "varchar(16) NOT NULL DEFAULT 'fire'"
       targetEvent:
         name: target_event
         dbtype: "TEXT NOT NULL"
       status: "varchar(16) NOT NULL DEFAULT 'active'"
+      nextDueAt:
+        name: next_due_at
+        dbtype: "bigint"
+      lastFiredAt:
+        name: last_fired_at
+        dbtype: "bigint"
+      fireCount:
+        name: fire_count
+        dbtype: "INTEGER NOT NULL DEFAULT 0"
+      updatedAt:
+        name: updated_at
+        dbtype: "bigint"

@@ -1,6 +1,6 @@
 {
   "name": "@sullux/event-engine-schedules-plugin",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Cron and delayed schedule triggers plugin for @sullux/event-engine.",
   "main": "index.js",
   "scripts": {
@@ -35,8 +35,11 @@
     "registry": "https://registry.npmjs.org/"
   },
   "dependencies": {
-    "@sullux/event-engine": "^1.0.0",
+    "@sullux/event-engine": "^1.0.4",
     "@sullux/event-ontology": "^1.0.0",
     "ajv": "^8.20.0"
+  },
+  "devDependencies": {
+    "@sullux/event-engine-daemon": "^1.0.4"
   }
 }

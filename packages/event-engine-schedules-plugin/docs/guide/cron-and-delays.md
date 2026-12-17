@@ -1,32 +1,25 @@
 # Cron Expressions & Delayed Triggers
 
-The `schedules-plugin` tracks scheduled deadlines and manages execution states over time.
+The `schedules-plugin` projects schedule state into `engine_schedules` and runs a deterministic polling scheduler loop inside `@sullux/event-engine-daemon`.
 
 ---
 
 ## State Lifecycle Events
 
-* `schedule.registered@1.0.0`: Registers a new cron pattern or future timestamp.
-* `schedule.triggered@1.0.0`: Emitted when the runner fires the scheduled deadline.
-* `schedule.completed@1.0.0`: Emitted when the target event finishes successfully.
-* `schedule.failed@1.0.0`: Emitted if target execution throws an error.
-* `schedule.missed@1.0.0`: Emitted when downtime prevented firing during the scheduled window.
-* `schedule.paused@1.0.0` / `schedule.resumed@1.0.0`: Toggles active execution state.
-* `schedule.cancelled@1.0.0`: Permanently cancels the schedule.
+* `schedule.registered@1.0.0`: Registers a one-shot (`at`), fixed-interval (`intervalMs`), or 5-field `cron` schedule. Deduplicates by `scheduleId` (unless `eventNonce` is supplied).
+* `schedule.updated@1.0.0`: Updates fields (`name`, `cron`, `at`, `intervalMs`, `missedPolicy`, `targetEvent`, `status`) and recomputes `next_due_at`.
+* `schedule.paused@1.0.0` / `schedule.resumed@1.0.0`: Toggles active execution state (`status = 'paused' | 'active'`). State transitions can occur repeatedly without deduplication conflicts.
+* `schedule.cancelled@1.0.0`: Permanently cancels the schedule (`status = 'cancelled'`, `next_due_at = NULL`).
+* `schedule.triggered@1.0.0`: Emitted by the scheduler when `next_due_at <= now` (deduplicated by `scheduleId#occurrenceTimestamp`).
+* `schedule.completed@1.0.0`: Emitted after a one-shot (`at`) schedule's `targetEvent` succeeds.
+* `schedule.failed@1.0.0`: Emitted if `engine.ingress(targetEvent)` throws an error.
+* `schedule.missed@1.0.0`: Emitted when an overdue recurring schedule uses `missedPolicy: 'skip'`.
 
 ---
 
-## Missed Window Policies
+## Missed Window Policies (`missedPolicy`)
 
-When an engine instance restarts after downtime, it inspects all enabled schedules:
+For recurring schedules (`cron` or `intervalMs`) whose `next_due_at` is overdue by more than one interval/cron step (`now - next_due_at > step`):
 
-```javascript
-// Example: If a schedule was due during downtime, trigger immediately if catchUp is enabled
-if (schedule.catchUp && schedule.dueAt < Date.now()) {
-  await engine.ingress('schedule.triggered@1.0.0', {
-    scheduleId: schedule.scheduleId,
-    firedAt: Date.now(),
-    missedCount: 1,
-  })
-}
-```
+* `missedPolicy: 'fire'` (default): Emits `schedule.triggered` (`occurrenceTimestamp: next_due_at`), ingresses `targetEvent`, and advances `next_due_at` to the next future occurrence.
+* `missedPolicy: 'skip'`: Emits `schedule.missed` and advances `next_due_at` to the next future occurrence without firing backlogged `targetEvent`s.
